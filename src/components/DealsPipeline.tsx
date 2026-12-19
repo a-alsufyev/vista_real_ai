@@ -1,6 +1,6 @@
 import React from "react";
 import { useStore } from "../store";
-import { translations } from "../translations";
+import { translations, fillTemplate, labelFromKey } from "../translations";
 import { 
   Handshake, 
   Search, 
@@ -51,26 +51,26 @@ export default function DealsPipeline() {
         
         // Price check
         if (Number(newDeal.amount) > Number(client.budget)) {
-          newWarnings.push(language === 'ru' 
-            ? `Цена ($${Number(newDeal.amount).toLocaleString()}) выше бюджета клиента ($${Number(client.budget).toLocaleString()})`
-            : `Price ($${Number(newDeal.amount).toLocaleString()}) is higher than client budget ($${Number(client.budget).toLocaleString()})`
-          );
+          newWarnings.push(fillTemplate(t.warning_price, {
+            price: Number(newDeal.amount).toLocaleString(),
+            budget: Number(client.budget).toLocaleString(),
+          }));
         }
         
         // City check
         if (client.city && property.city && client.city.toLowerCase() !== property.city.toLowerCase()) {
-          newWarnings.push(language === 'ru'
-            ? `Город объекта (${property.city}) не совпадает с предпочтениями клиента (${client.city})`
-            : `Property city (${property.city}) does not match client preference (${client.city})`
-          );
+          newWarnings.push(fillTemplate(t.warning_city, {
+            city: property.city,
+            clientCity: client.city,
+          }));
         }
         
         // Rooms check
         if (client.rooms && property.rooms && String(client.rooms) !== String(property.rooms)) {
-          newWarnings.push(language === 'ru'
-            ? `Кол-во комнат (${property.rooms}) не совпадает с предпочтениями клиента (${client.rooms})`
-            : `Property rooms (${property.rooms}) does not match client preference (${client.rooms})`
-          );
+          newWarnings.push(fillTemplate(t.warning_rooms, {
+            rooms: String(property.rooms),
+            clientRooms: String(client.rooms),
+          }));
         }
         
         setWarnings(newWarnings);
@@ -172,12 +172,12 @@ export default function DealsPipeline() {
         if (res.status === 403 && err.error === "LIMIT_REACHED") {
           setError(t.demo_limit_reached || err.message);
         } else {
-          setError(err.error || "Failed to create deal");
+          setError(err.error || t.save_failed);
         }
       }
     } catch (err) {
       console.error("Failed to create deal:", err);
-      setError("Network error. Please try again.");
+      setError(t.network_error);
     }
   };
 
@@ -264,14 +264,14 @@ export default function DealsPipeline() {
         <div className="flex gap-2">
           <button className="flex items-center gap-2 bg-white border border-[#E5E7EB] text-[#374151] px-4 py-2.5 rounded-xl font-bold hover:bg-[#F9FAFB] transition-all">
             <Filter size={20} />
-            Filter
+            {t.filter}
           </button>
           <button 
             onClick={handleOpenAddModal}
             className="flex items-center gap-2 bg-[#10B981] text-white px-4 py-2.5 rounded-xl font-bold hover:bg-[#059669] transition-all shadow-lg shadow-emerald-100"
           >
             <Plus size={20} />
-            {t.add_deal || "Add Deal"}
+            {t.add_deal}
           </button>
         </div>
       </div>
@@ -296,11 +296,11 @@ export default function DealsPipeline() {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB]">
-              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">Property & Client</th>
-              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">Price</th>
-              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">Stage</th>
-              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">Status</th>
-              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">Created</th>
+              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">{t.property_and_client}</th>
+              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">{t.price}</th>
+              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">{t.stage}</th>
+              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">{t.status}</th>
+              <th className="px-6 py-4 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">{t.created}</th>
               <th className="px-6 py-4"></th>
             </tr>
           </thead>
@@ -324,10 +324,10 @@ export default function DealsPipeline() {
                       <Building2 size={20} />
                     </div>
                     <div>
-                      <div className="font-bold text-[#111827]">{deal.property_title || "Unknown Property"}</div>
+                      <div className="font-bold text-[#111827]">{deal.property_title || t.unknown_property}</div>
                       <div className="flex items-center gap-1 text-xs text-[#6B7280] font-medium mt-0.5">
                         <User size={12} />
-                        {deal.lead_name || "Unknown Client"}
+                        {deal.lead_name || t.unknown_client}
                       </div>
                     </div>
                   </div>
@@ -348,12 +348,12 @@ export default function DealsPipeline() {
                         />
                       ))}
                     </div>
-                    <span className="text-xs font-bold text-[#374151] uppercase tracking-wider">{deal.stage || "Prospect"}</span>
+                    <span className="text-xs font-bold text-[#374151] uppercase tracking-wider">{labelFromKey(t, "stage_", deal.stage || "Prospect")}</span>
                   </div>
                 </td>
                 <td className="px-6 py-4">
                   <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-600">
-                    {deal.stage}
+                    {labelFromKey(t, "stage_", deal.stage)}
                   </span>
                 </td>
                 <td className="px-6 py-4">
@@ -414,7 +414,7 @@ export default function DealsPipeline() {
               className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden"
             >
               <div className="px-8 py-6 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#111827]">{t.add_deal || "Add Deal"}</h2>
+                <h2 className="text-xl font-bold text-[#111827]">{t.add_deal}</h2>
                 <button 
                   onClick={() => setShowModal(false)}
                   className="p-2 hover:bg-[#F3F4F6] rounded-xl transition-colors"
@@ -438,7 +438,7 @@ export default function DealsPipeline() {
                       onChange={e => setNewDeal({...newDeal, client_id: e.target.value})}
                       className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent outline-none transition-all"
                     >
-                      <option value="">{language === 'ru' ? 'Выберите клиента' : 'Select a Client'}</option>
+                      <option value="">{t.select_client}</option>
                       {clients.map(client => (
                         <option key={client.id} value={client.id}>{client.name} ({client.email || client.phone})</option>
                       ))}
@@ -461,7 +461,7 @@ export default function DealsPipeline() {
                       }}
                       className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent outline-none transition-all"
                     >
-                      <option value="">{language === 'ru' ? 'Выберите объект' : 'Select a Property'}</option>
+                      <option value="">{t.select_property}</option>
                       {properties.map(prop => (
                         <option key={prop.id} value={prop.id}>{prop.title} - ${prop.price?.toLocaleString()}</option>
                       ))}
@@ -506,7 +506,7 @@ export default function DealsPipeline() {
                       className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent outline-none transition-all"
                     >
                       {stages.map(s => (
-                        <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                        <option key={s} value={s}>{labelFromKey(t, "stage_", s)}</option>
                       ))}
                     </select>
                   </div>
@@ -553,7 +553,7 @@ export default function DealsPipeline() {
                     <Handshake size={24} />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-[#111827]">{viewingDeal.property_title || "Deal Details"}</h2>
+                    <h2 className="text-xl font-bold text-[#111827]">{viewingDeal.property_title || t.deal_details}</h2>
                     <p className="text-sm text-[#6B7280] font-medium">{viewingDeal.lead_name}</p>
                   </div>
                 </div>
@@ -580,10 +580,10 @@ export default function DealsPipeline() {
               <div className="p-8 space-y-8 max-h-[70vh] overflow-y-auto">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-4 bg-[#F9FAFB] rounded-2xl border border-[#F3F4F6]">
-                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{language === 'ru' ? 'Статус' : 'Status'}</div>
+                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{t.status}</div>
                     <div className="flex items-center gap-2">
                       <div className="w-2 h-2 rounded-full bg-[#10B981]" />
-                      <span className="font-bold text-[#374151] uppercase tracking-wider">{viewingDeal.stage}</span>
+                      <span className="font-bold text-[#374151] uppercase tracking-wider">{labelFromKey(t, "stage_", viewingDeal.stage)}</span>
                     </div>
                   </div>
                   <div className="p-4 bg-[#F9FAFB] rounded-2xl border border-[#F3F4F6]">
@@ -598,7 +598,7 @@ export default function DealsPipeline() {
                 <div className="space-y-4">
                   <h3 className="text-xs font-bold text-[#111827] uppercase tracking-wider flex items-center gap-2">
                     <Building2 size={14} className="text-emerald-500" />
-                    Property Info
+                    {t.property_info}
                   </h3>
                   <button 
                     onClick={() => {
@@ -619,7 +619,7 @@ export default function DealsPipeline() {
                 <div className="space-y-4">
                   <h3 className="text-xs font-bold text-[#111827] uppercase tracking-wider flex items-center gap-2">
                     <User size={14} className="text-blue-500" />
-                    Client Info
+                    {t.client_info}
                   </h3>
                   <button 
                     onClick={() => {
@@ -640,7 +640,7 @@ export default function DealsPipeline() {
                 <div className="pt-4 border-t border-[#F3F4F6] flex items-center justify-between text-xs text-[#9CA3AF]">
                   <div className="flex items-center gap-1.5">
                     <Calendar size={14} />
-                    Created: {new Date(viewingDeal.createdAt).toLocaleDateString()}
+                    {fillTemplate(t.created_label, { date: new Date(viewingDeal.createdAt).toLocaleDateString() })}
                   </div>
                   <div className="font-medium">ID: {viewingDeal.id}</div>
                 </div>
@@ -665,7 +665,7 @@ export default function DealsPipeline() {
               className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden"
             >
               <div className="px-8 py-6 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#111827]">{t.edit_deal || "Edit Deal"}</h2>
+                <h2 className="text-xl font-bold text-[#111827]">{t.edit_deal}</h2>
                 <div className="flex items-center gap-2">
                   <button 
                     onClick={() => {
@@ -689,11 +689,11 @@ export default function DealsPipeline() {
                 <div className="space-y-4">
                   <div className="bg-[#F9FAFB] p-4 rounded-2xl border border-[#E5E7EB] space-y-2">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-[#6B7280]">Property</span>
+                      <span className="text-[#6B7280]">{t.property_label}</span>
                       <span className="font-bold">{selectedDeal.property_title}</span>
                     </div>
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-[#6B7280]">Client</span>
+                      <span className="text-[#6B7280]">{t.client_label}</span>
                       <span className="font-bold">{selectedDeal.lead_name}</span>
                     </div>
                   </div>
@@ -720,7 +720,7 @@ export default function DealsPipeline() {
                       className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent outline-none transition-all"
                     >
                       {stages.map(s => (
-                        <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                        <option key={s} value={s}>{labelFromKey(t, "stage_", s)}</option>
                       ))}
                     </select>
                   </div>
@@ -763,11 +763,9 @@ export default function DealsPipeline() {
               <div className="w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={32} />
               </div>
-              <h3 className="text-xl font-bold text-[#111827] mb-2">{language === 'ru' ? 'Удалить сделку?' : 'Delete Deal?'}</h3>
+              <h3 className="text-xl font-bold text-[#111827] mb-2">{t.delete_deal_title}</h3>
               <p className="text-[#6B7280] mb-8 font-medium">
-                {language === 'ru' 
-                  ? 'Вы уверены, что хотите удалить эту сделку? Это действие нельзя отменить.' 
-                  : 'Are you sure you want to delete this deal? This action cannot be undone.'}
+                {t.delete_deal_text}
               </p>
               
               <div className="flex gap-3">

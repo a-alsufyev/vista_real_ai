@@ -1,6 +1,7 @@
 import React from "react";
 import { useStore, Message } from "../store";
-import { translations } from "../translations";
+import { translations, fillTemplate } from "../translations";
+import { canonicalCity, cityMatchesText, normalizeCity } from "../cities";
 import { 
   Send, 
   Bot, 
@@ -21,7 +22,7 @@ const searchPropertiesTool: any = {
   parameters: {
     type: "OBJECT",
     properties: {
-      city: { type: "STRING", description: "City name, e.g., Batumi, Tbilisi" },
+      city: { type: "STRING", description: "City name in English as stored in the CRM, e.g. Tbilisi, Almaty. Users may write Алматы or Алма-Ата for Almaty." },
       maxPrice: { type: "NUMBER", description: "Maximum price in USD" },
       minRooms: { type: "NUMBER", description: "Minimum number of rooms" },
       propertyType: { type: "STRING", description: "Type of property, e.g., Apartment, House, Commercial" }
@@ -35,22 +36,68 @@ const searchClientsTool: any = {
   parameters: {
     type: "OBJECT",
     properties: {
-      city: { type: "STRING", description: "City name, e.g., Batumi, Tbilisi" },
+      city: { type: "STRING", description: "City name in English as stored in the CRM, e.g. Tbilisi, Almaty. Users may write Алматы or Алма-Ата for Almaty." },
       maxBudget: { type: "NUMBER", description: "Maximum budget in USD" },
       status: { type: "STRING", description: "Client status, e.g., New, Contacted, Qualified, Lost" }
     }
   }
 };
 
-const normalizeCity = (city: string): string => {
-  if (!city) return "";
-  const c = city.toLowerCase().trim();
-  if (c.includes("тбилис") || c.includes("tbilisi") || c.includes("tiflis")) return "tbilisi";
-  if (c.includes("батум") || c.includes("batumi")) return "batumi";
-  if (c.includes("кутаис") || c.includes("kutaisi")) return "kutaisi";
-  if (c.includes("рустав") || c.includes("rustavi")) return "rustavi";
-  return c;
+const createClientTool: any = {
+  name: "createClient",
+  description: "Create a client. Call only when the phone number and the number of rooms are already known. Never guess the room count.",
+  parameters: {
+    type: "OBJECT",
+    properties: {
+      name: { type: "STRING", description: "Client name" },
+      phone: { type: "STRING", description: "Phone number" },
+      email: { type: "STRING" },
+      budget: { type: "NUMBER", description: "Budget in USD" },
+      city: { type: "STRING" },
+      district: { type: "STRING" },
+      rooms: { type: "NUMBER", description: "How many rooms the client wants" },
+      status: { type: "STRING" },
+    },
+    required: ["name", "phone", "rooms"],
+  }
 };
+
+const createPropertyTool: any = {
+  name: "createProperty",
+  description: "Create a property listing. Call only when the address is already known. Never invent an address.",
+  parameters: {
+    type: "OBJECT",
+    properties: {
+      title: { type: "STRING" },
+      description: { type: "STRING" },
+      property_type: { type: "STRING", description: "Apartment, House, Villa, or Commercial" },
+      city: { type: "STRING" },
+      district: { type: "STRING" },
+      address: { type: "STRING" },
+      price: { type: "NUMBER" },
+      rooms: { type: "NUMBER" },
+      area: { type: "NUMBER" },
+    },
+    required: ["address"],
+  }
+};
+
+const createDealTool: any = {
+  name: "createDeal",
+  description: "Create a deal between an existing client and an existing property. Find lead_id and property_id with the search tools first.",
+  parameters: {
+    type: "OBJECT",
+    properties: {
+      lead_id: { type: "STRING" },
+      property_id: { type: "STRING" },
+      amount: { type: "NUMBER" },
+      status: { type: "STRING", description: "Prospect, Negotiation, or Closed" },
+    },
+    required: ["lead_id", "property_id"],
+  }
+};
+
+const assistantTools = [searchPropertiesTool, searchClientsTool, createClientTool, createPropertyTool, createDealTool];
 
 export const cleanAiText = (rawText: string): string => {
   if (!rawText) return "";
@@ -59,10 +106,7 @@ export const cleanAiText = (rawText: string): string => {
   // 1. Remove markdown code fence markers (```json, ```)
   text = text.replace(/```(?:json)?/gi, "");
 
-  // 2. Remove any remaining raw JSON objects with CREATE_* types if lingering
-  text = text.replace(/\{\s*"type"\s*:\s*"(?:CREATE_CLIENT|CREATE_PROPERTY|CREATE_DEAL)"[\s\S]*?\}/gi, "");
-
-  // 3. Remove lines that contain JSON announcements or references
+  // 2. Remove lines that contain JSON announcements or references
   // e.g.: "Вот JSON...", "Вот JSON блок...", "Вот JSON для создания...", "Here is the JSON..."
   text = text.replace(/^[ \t]*(?:[Вв]от|[Нн]иже|[Сс]генерирован|[Пп]рикрепляю|[Сс]оздан|[Дд]ержите)?[^\n]*\b(?:JSON|json)\b[^\n]*$/gim, "");
   text = text.replace(/^[ \t]*Here\s+is\s+(?:the\s+)?(?:structured\s+CRM\s+data\s+block|JSON[^\n]*|JSON\s+instruction[^\n]*).*$/gim, "");
@@ -99,33 +143,14 @@ export default function AIChat() {
   const SYSTEM_INSTRUCTION = `
     You are an AI assistant for a Real Estate CRM in ${currentCountry}.
     You help agents manage clients and properties in ${currentCountry}.
-    You can extract data from messages to create clients, properties, or deals.
-    You can also search for existing properties and clients using the provided tools.
-    
-    If the user wants to add a client, property, or deal, extract the fields and ALWAYS return a JSON block alongside your text response.
-    IMPORTANT: The JSON block must be valid and complete. It is strictly mandatory for every create action so that the system can save the record and render the contact card.
-    JSON format for client: {"type": "CREATE_CLIENT", "data": {"name": "...", "phone": "...", "budget": 0, "city": "...", "district": "...", "rooms": 0}}
-    JSON format for property: {"type": "CREATE_PROPERTY", "data": {"title": "...", "price": 0, "city": "...", "district": "...", "rooms": 0, "area": 0, "address": "...", "property_type": "Apartment"}}
-    JSON format for deal: {"type": "CREATE_DEAL", "data": {"lead_id": "...", "property_id": "...", "amount": 0, "status": "lead"}}
-    
-    CRITICAL USER EXPERIENCE REQUIREMENT:
-    NEVER write words like "JSON", "код", "структура данных", or phrases like "Вот JSON...", "Ниже JSON...", "Here is the JSON..." in your response to the user.
-    The user is a real estate agent and must NEVER see technical references to JSON.
-    Simply confirm the action in clean, friendly language (e.g. "Клиент Иван Петров создан."). Do NOT write any second phrase like "Вот доступные объекты:" or mention listings.
-    The JSON data block must ALWAYS be included in your output so it can be processed automatically behind the scenes, but do NOT announce or mention the JSON block in the conversational text.
-
-    IMPORTANT: When creating a deal, the "lead_id" and "property_id" are REQUIRED. You should find them from the search results mentioned earlier in the conversation.
-    If there are multiple potential clients or properties and it's not clear which ones to use for the deal, you MUST ask the user for clarification before returning the CREATE_DEAL JSON.
-    Example of clarification: "You mentioned two properties in Vake. Which one should we use for the deal with Arsen?"
-    
-    IMPORTANT: Extract numbers (price, budget, rooms, area, amount) correctly from the message. Do not leave them as 0 if they are mentioned.
-    IMPORTANT: The "address" field for properties is MANDATORY. If the user doesn't provide it, DO NOT return a CREATE_PROPERTY JSON. Instead, ask the user for the address.
-    IMPORTANT: The "rooms" field for clients is STRICTLY MANDATORY.
-    If the user does NOT explicitly specify the number of rooms (or bedrooms) the client is looking for, you MUST NOT create the client, MUST NOT return a CREATE_CLIENT JSON block, and MUST NOT say the client is created. Instead, you MUST ask the user: "Сколько комнат нужно клиенту?" (or "Пожалуйста, укажите количество комнат."). NEVER assume or default to 1 room!
-    If the user doesn't specify a city, set "city" to null in the JSON.
-    Only return a JSON block if you have all required information and are ready to perform the action.
-    When returning a JSON block, keep your text response brief and focused on the action being performed.
-    If you are not sure about the address or city, ask for clarification instead of guessing.
+    Search and create records only by calling the provided tools. Never place JSON, code, or tool arguments in the text the user reads.
+    To add a client, call createClient only when the phone number and the room count are known. If the room count is missing, ask how many rooms the client needs and do not call the tool. Never assume 1 room.
+    To add a property, call createProperty only when the address is known. If it is missing, ask for the address and do not call the tool.
+    To create a deal, call createDeal. lead_id and property_id are required. Look them up with searchClients and searchProperties. If several matches are plausible, ask which one to use. If the user simply asks to create a deal and does not choose, use the first client and the first property.
+    Extract price, budget, rooms, area, and amount from the message. Do not leave a stated number as 0.
+    If the city is missing, pass null instead of guessing.
+    Database city names are English: Tbilisi, Batumi, Yerevan, Gyumri, Astana, Almaty. Users may write the same city in Russian, Georgian, Armenian, or Kazakh, or use an older name such as Алматы or Алма-Ата for Almaty, or Нур-Султан for Astana. Always pass the English city name to search and create tools.
+    Confirm a completed action in one short friendly sentence. Do not mention tools, JSON, or code.
     Always be professional and helpful. Support English, Russian, and local languages.
     When presenting search results to the user, format them nicely using Markdown lists.
   `;
@@ -295,6 +320,206 @@ export default function AIChat() {
     }
   }, [messages]);
 
+  const ask = (key: keyof typeof translations.en, values?: Record<string, string>) =>
+    fillTemplate(t[key], values || {});
+
+  const preparePropertyCreate = async (raw: any): Promise<{ ok: true; data: any } | { ok: false; message: string }> => {
+    const data: any = {
+      title: raw.title || raw.address || t.new_property_fallback,
+      description: raw.description || "",
+      property_type: raw.property_type || "Apartment",
+      city: canonicalCity(raw.city) || raw.city || null,
+      district: raw.district || null,
+      address: raw.address || "",
+      price: Number(raw.price) || 0,
+      rooms: Number(raw.rooms) || 0,
+      area: Number(raw.area) || 0,
+    };
+    if (!data.address) {
+      return {
+        ok: false,
+        message: ask("need_address"),
+      };
+    }
+
+    try {
+      const countryCodeMap: Record<string, string> = { Georgia: "ge", Armenia: "am", Kazakhstan: "kz" };
+      const country = user?.country || "Georgia";
+      const code = countryCodeMap[country] || "ge";
+      const city = data.city;
+      const query = `${data.address}, ${data.district ? data.district + ", " : ""}${city ? city + ", " : ""}${country}`;
+      const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=${code}&limit=10&addressdetails=1`, {
+        headers: { "User-Agent": "VistaRealCRM/1.0" },
+      });
+      const geoData = await geoRes.json();
+      if (!geoData?.length) {
+        return {
+          ok: false,
+          message: ask("address_not_found", {
+            address: data.address,
+            city: city ? fillTemplate(t.in_city, { city }) : "",
+          }),
+        };
+      }
+
+      const cityNameOf = (item: any) =>
+        item.address?.city || item.address?.town || item.address?.village || item.address?.city_district || item.address?.municipality || item.address?.suburb;
+
+      if (!city) {
+        const cityResults: { name: string; item: any }[] = [];
+        const seen = new Set<string>();
+        for (const item of geoData) {
+          const cityName = cityNameOf(item);
+          if (cityName && !seen.has(cityName)) {
+            seen.add(cityName);
+            cityResults.push({ name: cityName, item });
+          }
+        }
+        if (cityResults.length > 1) {
+          const options = cityResults.map((entry) => `- ${entry.name}, ${data.address}`).join("\n");
+          return {
+            ok: false,
+            message: ask("address_multi_city", { options }),
+          };
+        }
+        if (cityResults.length !== 1) {
+          return {
+            ok: false,
+            message: ask("address_city_unknown", { address: data.address }),
+          };
+        }
+        data.city = canonicalCity(cityResults[0].name) || cityResults[0].name;
+        data.lat = cityResults[0].item.lat;
+        data.lng = cityResults[0].item.lon;
+      } else {
+        const cityName = canonicalCity(String(city)) || String(city);
+        const filtered = geoData.filter((item: any) => {
+          const cityNameOfItem = cityNameOf(item) || "";
+          return cityMatchesText(item.display_name || "", cityName) || cityMatchesText(cityNameOfItem, cityName);
+        });
+        const result = filtered[0] || geoData[0];
+        const resultCity = cityNameOf(result) || "";
+        if (!cityMatchesText(result.display_name || "", cityName) && !cityMatchesText(resultCity, cityName)) {
+          return {
+            ok: false,
+            message: ask("address_wrong_city", { city: String(city) }),
+          };
+        }
+        data.city = cityName;
+        data.lat = result.lat;
+        data.lng = result.lon;
+      }
+
+      data.description = data.description || await generateDescription(data);
+      return { ok: true, data };
+    } catch (err) {
+      console.error("Geocoding error in AI Chat:", err);
+      return {
+        ok: false,
+        message: ask("address_verify_failed"),
+      };
+    }
+  };
+
+  const executeAssistantCall = async (call: any): Promise<{ response: any; action?: any }> => {
+    const args = call.args || {};
+    if (call.name === "searchProperties") {
+      const apiRes = await fetch("/api/properties", { headers: { Authorization: `Bearer ${token}` } });
+      let props = await apiRes.json().catch(() => []);
+      if (!Array.isArray(props)) props = [];
+      if (args.city) props = props.filter((property: any) => normalizeCity(property.city) === normalizeCity(args.city));
+      if (args.maxPrice) props = props.filter((property: any) => property.price <= args.maxPrice);
+      if (args.minRooms) props = props.filter((property: any) => property.rooms >= args.minRooms);
+      return { response: { properties: props.slice(0, 5) } };
+    }
+
+    if (call.name === "searchClients") {
+      const apiRes = await fetch("/api/leads", { headers: { Authorization: `Bearer ${token}` } });
+      let clients = await apiRes.json().catch(() => []);
+      if (!Array.isArray(clients)) clients = [];
+      if (args.city) clients = clients.filter((lead: any) => normalizeCity(lead.city) === normalizeCity(args.city));
+      if (args.maxBudget != null && args.maxBudget !== "") {
+        const maxBudget = Number(args.maxBudget);
+        clients = clients.filter((lead: any) => {
+          const budget = Number(lead.budget);
+          return Number.isFinite(budget) && budget <= maxBudget;
+        });
+      }
+      return { response: { clients: clients.slice(0, 5) } };
+    }
+
+    const postRecord = async (path: string, body: any, type: "CREATE_CLIENT" | "CREATE_PROPERTY" | "CREATE_DEAL", confirmation: string) => {
+      const apiRes = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const payload = await apiRes.json().catch(() => ({}));
+      if (apiRes.status === 401) {
+        useStore.getState().logout();
+        return { response: { ok: false, error: "Unauthorized" } };
+      }
+      if (apiRes.status === 403 && payload.error === "LIMIT_REACHED") {
+        const message = (translations[language as keyof typeof translations] as any)?.demo_limit_reached || payload.message;
+        return { response: { ok: false, error: message, confirmation: message } };
+      }
+      if (!apiRes.ok) {
+        const message = payload.message || payload.error || "Could not save the record.";
+        return { response: { ok: false, error: message, confirmation: message } };
+      }
+      return {
+        response: { ok: true, id: payload.id, confirmation },
+        action: { type, data: { ...body, id: payload.id } },
+      };
+    };
+
+    if (call.name === "createClient") {
+      const rooms = Number(args.rooms);
+      if (!args.phone || !rooms) {
+        const message = ask("need_phone_rooms");
+        return { response: { ok: false, error: message, confirmation: message } };
+      }
+      const name = args.name || t.new_client_fallback;
+      return postRecord("/api/leads", {
+        name,
+        phone: args.phone,
+        email: args.email || null,
+        budget: args.budget ?? null,
+        city: canonicalCity(args.city) || args.city || null,
+        district: args.district || null,
+        rooms,
+        status: args.status || "New",
+      }, "CREATE_CLIENT", ask("client_created_msg", { name }));
+    }
+
+    if (call.name === "createProperty") {
+      const prepared = await preparePropertyCreate(args);
+      if (!prepared.ok) return { response: { ok: false, error: prepared.message, confirmation: prepared.message } };
+      const title = prepared.data.title;
+      return postRecord(
+        "/api/properties",
+        prepared.data,
+        "CREATE_PROPERTY",
+        ask("property_added_msg", { title })
+      );
+    }
+
+    if (call.name === "createDeal") {
+      if (!args.lead_id || !args.property_id) {
+        const message = ask("deal_needs_both");
+        return { response: { ok: false, error: message, confirmation: message } };
+      }
+      return postRecord("/api/deals", {
+        lead_id: args.lead_id,
+        property_id: args.property_id,
+        amount: Number(args.amount) || 0,
+        status: args.status || "Prospect",
+      }, "CREATE_DEAL", ask("deal_created_msg"));
+    }
+
+    return { response: { ok: false, error: `Unknown tool ${call.name}` } };
+  };
+
   const handleSend = async () => {
     if (!input.trim() || loading) return;
 
@@ -318,7 +543,7 @@ export default function AIChat() {
           history: currentHistory.slice(0, -1),
           message: input,
           systemInstruction: SYSTEM_INSTRUCTION,
-          tools: [{ functionDeclarations: [searchPropertiesTool, searchClientsTool] }]
+          tools: [{ functionDeclarations: assistantTools }]
         })
       });
 
@@ -331,6 +556,7 @@ export default function AIChat() {
       }
       if (data.error) throw new Error(data.error);
 
+      let action: any = null;
       while (data.candidates?.[0]?.content?.parts?.some((p: any) => p.functionCall)) {
         const parts = data.candidates[0].content.parts;
         const modelCallMsg: Message = {
@@ -345,28 +571,11 @@ export default function AIChat() {
         const functionCalls = parts.filter((p: any) => p.functionCall).map((p: any) => p.functionCall);
 
         for (const call of functionCalls) {
-          if (call.name === "searchProperties") {
-            const args = call.args as any;
-            const apiRes = await fetch("/api/properties", { headers: { Authorization: `Bearer ${token}` } });
-            let props = await apiRes.json().catch(() => []);
-            if (args.city) props = props.filter((p: any) => normalizeCity(p.city) === normalizeCity(args.city));
-            if (args.maxPrice) props = props.filter((p: any) => p.price <= args.maxPrice);
-            if (args.minRooms) props = props.filter((p: any) => p.rooms >= args.minRooms);
-            
-            functionResponses.push({
-              functionResponse: { name: call.name, response: { properties: props.slice(0, 5) } }
-            });
-          } else if (call.name === "searchClients") {
-            const args = call.args as any;
-            const apiRes = await fetch("/api/leads", { headers: { Authorization: `Bearer ${token}` } });
-            let clients = await apiRes.json().catch(() => []);
-            if (args.city) clients = clients.filter((l: any) => normalizeCity(l.city) === normalizeCity(args.city));
-            if (args.maxBudget) clients = clients.filter((l: any) => l.budget <= args.maxBudget);
-
-            functionResponses.push({
-              functionResponse: { name: call.name, response: { clients: clients.slice(0, 5) } }
-            });
-          }
+          const result = await executeAssistantCall(call);
+          if (result.action) action = result.action;
+          functionResponses.push({
+            functionResponse: { name: call.name, response: result.response }
+          });
         }
 
         const userResponseMsg: Message = { role: "user", parts: functionResponses, isHidden: true };
@@ -383,285 +592,21 @@ export default function AIChat() {
             history: currentHistory.slice(0, -1),
             message: functionResponses, // Actually the chat expects the last message as a string or parts
             systemInstruction: SYSTEM_INSTRUCTION,
-            tools: [{ functionDeclarations: [searchPropertiesTool, searchClientsTool] }]
+            tools: [{ functionDeclarations: assistantTools }]
           })
         });
         data = await nextRes.json();
       }
 
-      let aiText = data.text || "";
-      let action: any = null;
-      
-      const jsonStartMatch = aiText.match(/\{\s*"type":\s*"(CREATE_CLIENT|CREATE_PROPERTY|CREATE_DEAL)"/);
-      
-      if (jsonStartMatch) {
-        try {
-          // Find the full JSON object by tracking braces
-          const startIndex = jsonStartMatch.index!;
-          let braceCount = 0;
-          let endIndex = -1;
-          
-          for (let i = startIndex; i < aiText.length; i++) {
-            if (aiText[i] === "{") braceCount++;
-            else if (aiText[i] === "}") braceCount--;
-            
-            if (braceCount === 0) {
-              endIndex = i + 1;
-              break;
-            }
-          }
-          
-          if (endIndex !== -1) {
-            const jsonStr = aiText.substring(startIndex, endIndex);
-            action = JSON.parse(jsonStr);
-
-            let beforePart = aiText.substring(0, startIndex);
-            let afterPart = aiText.substring(endIndex);
-
-            // Strip trailing code fences before JSON and leading code fences after JSON
-            beforePart = beforePart.replace(/```(?:json)?\s*$/i, "");
-            afterPart = afterPart.replace(/^\s*```/i, "");
-
-            aiText = cleanAiText(beforePart + " " + afterPart);
-          }
-        } catch (e) {
-          console.error("Failed to parse JSON action from AI text", e);
-        }
-      }
-
-      // Fallback: If JSON was omitted by the AI model but creation of client is detected
-      if (!action) {
-        const userPrompt = typeof input === "string" ? input : "";
-        const confirmsClientMatch = aiText.match(/клиент\s+([A-ZА-ЯЁ][a-zа-яё]+(?:\s+[A-ZА-ЯЁ][a-zа-яё]+)*)\s+(?:создан|добавлен)/i);
-        const createsClient = /(?:добавь|создай|новый)\s+клиент/i.test(userPrompt);
-        
-        if (confirmsClientMatch || createsClient) {
-          const roomsMatch = userPrompt.match(/(\d+)\s*(?:комнат|комн|room|спальн)/i)?.[1];
-          const roomsCount = roomsMatch ? Number(roomsMatch) : 0;
-
-          // If rooms were not provided in user prompt, we MUST NOT create the client with 1 room.
-          // Instead, ensure the assistant asks how many rooms are needed.
-          if (roomsCount <= 0) {
-            const alreadyAsksRooms = /комнат|room|ოთახ/i.test(aiText);
-            if (!alreadyAsksRooms) {
-              aiText = (language === 'ru' ? "К сожалению, я не знаю сколько комнат ищет клиент. Пожалуйста, укажите количество комнат." : 
-                        language === 'ka' ? "სამწუხაროდ, მე არ ვიცი რამდენი ოთახია კლიენტი ეძებს. გთხოვთ მიუთითოთ ოთახების რაოდენობა." :
-                        "Sorry, I don't know how many rooms the client is looking for. Please provide the number of rooms.");
-            }
-            action = null;
-          } else {
-            const nameMatch = confirmsClientMatch 
-              ? confirmsClientMatch[1] 
-              : userPrompt.match(/(?:клиент(?:а)?)\s+([A-ZА-ЯЁ][a-zа-яё]+(?:\s+[A-ZА-ЯЁ][a-zа-яё]+)*)/i)?.[1];
-            if (nameMatch) {
-              const phoneMatch = userPrompt.match(/(\+?\d[\d\s-]{6,15}\d)/)?.[0]?.replace(/[\s-]/g, "") || "";
-              const budgetMatch = userPrompt.match(/(?:бюджет|цена|до)\s*[:=]?\s*(\d+)/i)?.[1] || 
-                                  userPrompt.match(/(\d+)\s*(?:\$|доллар|usd)/i)?.[1] || "0";
-              let cityMatch = "";
-              if (/тбилиси|tbilisi/i.test(userPrompt)) cityMatch = "Tbilisi";
-              else if (/батуми|batumi/i.test(userPrompt)) cityMatch = "Batumi";
-              else if (/кутаиси|kutaisi/i.test(userPrompt)) cityMatch = "Kutaisi";
-
-              action = {
-                type: "CREATE_CLIENT",
-                data: {
-                  name: nameMatch.trim(),
-                  phone: phoneMatch,
-                  budget: Number(budgetMatch) || 0,
-                  city: cityMatch || (user?.country === "Armenia" ? "Yerevan" : user?.country === "Kazakhstan" ? "Almaty" : "Tbilisi"),
-                  rooms: roomsCount
-                }
-              };
-            }
-          }
-        }
-      }
-
-      if (action) {
-        try {
-          // If aiText became empty after removing JSON and JSON announcement phrases, provide friendly default text
-          if (!aiText) {
-            if (action.type === "CREATE_CLIENT") {
-              const name = action.data?.name ? ` ${action.data.name}` : "";
-              aiText = language === 'ru' 
-                ? `Клиент${name} создан.` 
-                : (language === 'ka' ? `კლიენტი${name} შეიქმნა.` : `Client${name} created.`);
-            } else if (action.type === "CREATE_PROPERTY") {
-              aiText = language === 'ru' 
-                ? `Объект "${action.data?.title || ''}" успешно добавлен в базу.` 
-                : (language === 'ka' ? `ობიექტი "${action.data?.title || ''}" წარმატებით დაემატა.` : `Property "${action.data?.title || ''}" successfully added.`);
-            } else if (action.type === "CREATE_DEAL") {
-              aiText = language === 'ru' 
-                ? `Сделка успешно создана.` 
-                : (language === 'ka' ? `გარიგება წარმატებით შეიქმნა.` : `Deal successfully created.`);
-            }
-          }
-            
-            // Normalize numeric fields
-            if (action.data) {
-              if (action.data.price) action.data.price = Number(action.data.price);
-              if (action.data.budget) action.data.budget = Number(action.data.budget);
-              if (action.data.rooms) action.data.rooms = Number(action.data.rooms);
-              if (action.data.area) action.data.area = Number(action.data.area);
-              if (action.data.amount) action.data.amount = Number(action.data.amount);
-            }
-
-            // Validate rooms if it's a client
-            if (action.type === "CREATE_CLIENT") {
-              if (!action.data.rooms || action.data.rooms === 0) {
-                aiText = (language === 'ru' ? "К сожалению, я не знаю сколько комнат ищет клиент. Пожалуйста, укажите количество комнат." : 
-                          language === 'ka' ? "სამწუხაროდ, მე არ ვიცი რამდენი ოთახია კლიენტი ეძებს. გთხოვთ მიუთითოთ ოთახების რაოდენობა." :
-                          "Sorry, I don't know how many rooms the client is looking for. Please provide the number of rooms.");
-                action = null;
-              }
-            }
-
-            // Validate address if it's a property
-            if (action.type === "CREATE_PROPERTY") {
-              if (!action.data.address) {
-                aiText = (language === 'ru' ? "К сожалению, я не смог найти адрес в вашем сообщении. Пожалуйста, укажите точный адрес объекта." : 
-                          language === 'ka' ? "სამწუხაროდ, თქვენს შეტყობინებაში მისამართი ვერ ვიპოვე. გთხოვთ, მიუთითოთ ობიექტის ზუსტი მისამართი." :
-                          "Sorry, I couldn't find the address in your message. Please provide the exact address of the property.");
-                action = null; // Cancel creation
-              } else {
-                // Geocode address
-                try {
-                  const countryCodeMap: Record<string, string> = { "Georgia": "ge", "Armenia": "am", "Kazakhstan": "kz" };
-                  const currentCountry = user?.country || "Georgia";
-                  const currentCode = countryCodeMap[currentCountry] || "ge";
-                  
-                  const city = action.data.city;
-                  const query = `${action.data.address}, ${action.data.district ? action.data.district + ', ' : ''}${city ? city + ', ' : ''}${currentCountry}`;
-                  const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=${currentCode}&limit=10&addressdetails=1`, {
-                    headers: { 'User-Agent': 'VistaRealCRM/1.0' }
-                  });
-                  const geoData = await geoRes.json();
-                  
-                  if (geoData && geoData.length > 0) {
-                    if (!city) {
-                      // No city specified, check for multiple cities in results
-                      const citiesFound = new Set<string>();
-                      const cityResults: any[] = [];
-                      
-                      geoData.forEach((item: any) => {
-                        const cityName = item.address.city || item.address.town || item.address.village || item.address.city_district || item.address.municipality || item.address.suburb;
-                        if (cityName && !citiesFound.has(cityName)) {
-                          citiesFound.add(cityName);
-                          cityResults.push({ name: cityName, item });
-                        }
-                      });
-
-                      if (cityResults.length > 1) {
-                        // Multiple cities found, ask for clarification
-                        const options = cityResults.map(c => `- ${c.name}, ${action.data.address}`).join('\n');
-                        aiText = (language === 'ru' ? `Я нашел этот адрес в нескольких городах. Какой из них вы имели в виду?\n\n${options}` : 
-                                  language === 'ka' ? `ეს მისამართი რამდენიმე ქალაქში ვიპოვე. რომელს გულისხმობდით?\n\n${options}` :
-                                  `I found this address in multiple cities. Which one did you mean?\n\n${options}`);
-                        action = null;
-                      } else if (cityResults.length === 1) {
-                        // Only one city found, proceed with it
-                        const result = cityResults[0].item;
-                        action.data.city = cityResults[0].name;
-                        action.data.lat = result.lat;
-                        action.data.lng = result.lon;
-                        const description = await generateDescription(action.data);
-                        action.data.description = description;
-                      } else {
-                        // No clear city found in results
-                        aiText = (language === 'ru' ? `Я нашел адрес "${action.data.address}", но не смог определить город. Пожалуйста, уточните город.` : 
-                                  language === 'ka' ? `მისამართი "${action.data.address}" ვიპოვე, მაგრამ ქალაქი ვერ დავადგინე. გთხოვთ, დააზუსტოთ ქალაქი.` :
-                                  `I found the address "${action.data.address}", but couldn't determine the city. Please specify the city.`);
-                        action = null;
-                      }
-                    } else {
-                      // City was specified, use existing filtering logic
-                      const cityLower = city.toLowerCase();
-                      const filteredResults = geoData.filter((item: any) => 
-                        item.display_name.toLowerCase().includes(cityLower) || 
-                        (item.address && (item.address.city?.toLowerCase() === cityLower || item.address.town?.toLowerCase() === cityLower))
-                      );
-
-                      const result = filteredResults.length > 0 ? filteredResults[0] : geoData[0];
-                      
-                      if (!result.display_name.toLowerCase().includes(cityLower)) {
-                        aiText = (language === 'ru' ? `Адрес найден, но он не в городе ${city}. Пожалуйста, уточните адрес.` : 
-                                  language === 'ka' ? `მისამართი მოიძებნა, მაგრამ ის არ არის ქალაქში ${city}. გთხოვთ, დააზუსტოთ მისამართი.` :
-                                  `Address found but it doesn't seem to be in ${city}. Please clarify the address.`);
-                        action = null;
-                      } else {
-                        action.data.lat = result.lat;
-                        action.data.lng = result.lon;
-                        const description = await generateDescription(action.data);
-                        action.data.description = description;
-                      }
-                    }
-                  } else {
-                    aiText = (language === 'ru' ? `Я не смог найти адрес "${action.data.address}"${city ? ` в городе ${city}` : ''}. Пожалуйста, уточните адрес.` : 
-                              language === 'ka' ? `მისამართი "${action.data.address}"${city ? ` ქალაქში ${city}` : ''} ვერ ვიპოვე. გთხოვთ, დააზუსტოთ მისამართი.` :
-                              `I couldn't find the address "${action.data.address}"${city ? ` in ${city}` : ''}. Please clarify the address.`);
-                    action = null; // Cancel creation
-                  }
-                } catch (err) {
-                  console.error("Geocoding error in AI Chat:", err);
-                  action = null;
-                }
-              }
-            }
-
-            if (action) {
-              // Execute action
-            const endpoint = action.type === "CREATE_CLIENT" ? "/api/leads" : 
-                            action.type === "CREATE_PROPERTY" ? "/api/properties" : 
-                            "/api/deals";
-            const apiRes = await fetch(endpoint, {
-              method: "POST",
-              headers: { 
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}` 
-              },
-              body: JSON.stringify(action.data)
-            });
-
-            if (apiRes.status === 401) {
-              useStore.getState().logout();
-              return;
-            }
-
-            if (!apiRes.ok) {
-              let errData: any = {};
-              try {
-                errData = await apiRes.json();
-              } catch {
-                errData = {};
-              }
-
-              if (apiRes.status === 403 && errData.error === "LIMIT_REACHED") {
-                const demoMsg = (translations[language as keyof typeof translations] as any)?.demo_limit_reached || errData.message;
-                aiText = demoMsg;
-              } else {
-                console.error("Failed to execute AI action:", errData.error || errData.message || apiRes.statusText);
-                const errMsg = errData.message || errData.error;
-                if (errMsg) {
-                  aiText = `${aiText}\n\n⚠️ ${errMsg}`;
-                }
-              }
-              action = null;
-            } else {
-              const createdData = await apiRes.json().catch(() => null);
-              if (createdData && createdData.id) {
-                action.data.id = createdData.id;
-              }
-              if (action.type === "CREATE_CLIENT") {
-                const name = action.data?.name ? ` ${action.data.name}` : "";
-                aiText = language === 'ru' 
-                  ? `Клиент${name} создан.` 
-                  : (language === 'ka' ? `კლიენტი${name} შეიქმნა.` : `Client${name} created.`);
-              }
-            }
-          }
-        } catch (e) {
-          console.error("Failed to parse or execute AI action", e);
-        }
+      let aiText = cleanAiText(data.text || "");
+      if (!aiText && action) {
+        const name = action.data?.name ? ` ${action.data.name}` : "";
+        const title = action.data?.title || "";
+        aiText = action.type === "CREATE_CLIENT"
+          ? ask("client_created_msg", { name: name.trim() })
+          : action.type === "CREATE_PROPERTY"
+            ? ask("property_added_msg", { title })
+            : ask("deal_created_msg");
       }
 
       aiText = cleanAiText(aiText);
@@ -721,7 +666,7 @@ export default function AIChat() {
             <div className="font-bold text-[#111827]">VistaReal AI</div>
             <div className="flex items-center gap-1.5 text-xs text-[#10B981] font-bold uppercase tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-              Online
+              {t.online}
             </div>
           </div>
         </div>
@@ -730,7 +675,7 @@ export default function AIChat() {
             <button 
               onClick={() => setShowDeleteConfirm(true)}
               className="p-2 text-[#9CA3AF] hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
-              title="Clear chat"
+              title={t.clear_chat}
             >
               <Trash2 size={20} />
             </button>
@@ -749,7 +694,7 @@ export default function AIChat() {
             </div>
             <h3 className="text-xl font-bold text-[#111827]">{t.ai_welcome}</h3>
             <p className="text-[#6B7280] text-sm leading-relaxed">
-              {language === 'ru' ? 'Я могу помочь добавить клиентов, объекты и проанализировать данные вашей CRM. Просто скажите, что вам нужно!' : 'I can help you add clients, properties, and analyze your CRM data. Just tell me what you need!'}
+              {t.ai_welcome_detail}
             </p>
           </div>
         )}
@@ -795,12 +740,12 @@ export default function AIChat() {
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-[#10B981] uppercase tracking-wider mb-0.5">
-                      {msg.type === "CREATE_CLIENT" ? (language === 'ru' ? "Клиент создан" : "Client Created") : 
-                       msg.type === "CREATE_DEAL" ? (language === 'ru' ? "Сделка создана" : "Deal Created") :
-                       (language === 'ru' ? "Объект создан" : "Property Created")}
+                      {msg.type === "CREATE_CLIENT" ? t.client_created : 
+                       msg.type === "CREATE_DEAL" ? t.deal_created :
+                       t.property_created}
                     </div>
                     <div className="text-sm font-bold text-[#111827]">
-                      {msg.data?.name || msg.data?.title || (language === 'ru' ? `Сумма: $${msg.data?.amount?.toLocaleString()}` : `Amount: $${msg.data?.amount?.toLocaleString()}`)}
+                      {msg.data?.name || msg.data?.title || fillTemplate(t.amount_label, { amount: msg.data?.amount?.toLocaleString() || "0" })}
                     </div>
                   </div>
                   {msg.data?.city && (
@@ -837,15 +782,15 @@ export default function AIChat() {
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2 text-amber-800 text-xs font-bold">
                 <Sparkles size={16} className="text-amber-500" />
-                {language === 'ru' ? 'Лимит ИИ исчерпан.' : 'AI limit exceeded.'}
+                {t.ai_limit}
                 {retryCountdown !== null && (
                   <span className="text-[#6B7280] font-normal">
-                    {language === 'ru' ? `Попробуйте снова через ${retryCountdown}с` : `Retry in ${retryCountdown}s`}
+                    {fillTemplate(t.retry_in, { count: String(retryCountdown) })}
                   </span>
                 )}
               </div>
               <div className="text-[10px] text-amber-700 font-medium">
-                {language === 'ru' ? 'Используйте свой API ключ для безлимитного доступа.' : 'Use your own API key for unlimited access.'}
+                {t.ai_own_key}
               </div>
             </div>
             <button 
@@ -856,7 +801,7 @@ export default function AIChat() {
               }}
               className="px-3 py-2 bg-amber-500 text-white rounded-lg text-[10px] font-bold hover:bg-amber-600 transition-colors uppercase tracking-wider shrink-0"
             >
-              {language === 'ru' ? 'Улучшить' : 'Upgrade'}
+              {t.upgrade}
             </button>
           </motion.div>
         )}
@@ -899,12 +844,10 @@ export default function AIChat() {
                 <Trash2 size={32} />
               </div>
               <h3 className="text-xl font-bold text-[#111827] mb-2">
-                {language === 'ru' ? 'Очистить историю?' : 'Clear History?'}
+                {t.clear_history}
               </h3>
               <p className="text-[#6B7280] mb-8 font-medium">
-                {language === 'ru' 
-                  ? 'Вы уверены, что хотите удалить все сообщения из этого чата? Это действие нельзя отменить.' 
-                  : 'Are you sure you want to delete all messages from this chat? This action cannot be undone.'}
+                {t.clear_history_text}
               </p>
               
               <div className="flex gap-3">

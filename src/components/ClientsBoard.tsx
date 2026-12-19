@@ -1,6 +1,6 @@
 import React from "react";
 import { useStore } from "../store";
-import { translations, countryConfig } from "../translations";
+import { translations, countryConfig, labelFromKey } from "../translations";
 import { 
   Plus, 
   MoreVertical, 
@@ -129,7 +129,7 @@ export default function ClientsBoard() {
       if (res.status === 403 && err.error === "LIMIT_REACHED") {
         setError(t.demo_limit_reached || err.message);
       } else {
-        setError(err.error || "Failed to save client");
+        setError(err.error || t.save_failed);
       }
       console.error(`Error: ${err.error || "Failed to save client"}`);
     }
@@ -235,7 +235,7 @@ export default function ClientsBoard() {
               className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
             >
               <div className="p-6 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#111827]">{editingClientId ? (language === 'ru' ? "Редактировать клиента" : "Edit Client") : t.add_lead}</h2>
+                <h2 className="text-xl font-bold text-[#111827]">{editingClientId ? t.edit_client : t.add_lead}</h2>
                 <button onClick={() => setShowModal(false)} className="text-[#9CA3AF] hover:text-[#111827]">
                   <Plus size={24} className="rotate-45" />
                 </button>
@@ -247,7 +247,7 @@ export default function ClientsBoard() {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Имя' : 'Name'}</label>
+                  <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.name}</label>
                   <input 
                     required
                     type="text" 
@@ -258,7 +258,7 @@ export default function ClientsBoard() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Телефон' : 'Phone'}</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.phone}</label>
                     <input 
                       type="text" 
                       value={newClient.phone}
@@ -267,7 +267,7 @@ export default function ClientsBoard() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Бюджет' : 'Budget'} ($)</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.budget_usd}</label>
                     <input 
                       type="number" 
                       value={newClient.budget}
@@ -278,7 +278,7 @@ export default function ClientsBoard() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Комнаты' : 'Rooms'}</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.rooms}</label>
                     <input 
                       required
                       type="number" 
@@ -288,7 +288,7 @@ export default function ClientsBoard() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Город' : 'City'}</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.city}</label>
                     <select 
                       value={newClient.city}
                       onChange={e => setNewClient({...newClient, city: e.target.value})}
@@ -300,7 +300,7 @@ export default function ClientsBoard() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Район' : 'District'}</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.district}</label>
                     <input 
                       type="text" 
                       value={newClient.district}
@@ -309,14 +309,14 @@ export default function ClientsBoard() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{language === 'ru' ? 'Статус' : 'Status'}</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.status}</label>
                     <select 
                       value={newClient.status}
                       onChange={e => setNewClient({...newClient, status: e.target.value})}
                       className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent"
                     >
                       {STAGES.map(s => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{labelFromKey(t, "status_", s)}</option>
                       ))}
                     </select>
                   </div>
@@ -325,7 +325,7 @@ export default function ClientsBoard() {
                   type="submit"
                   className="w-full bg-[#10B981] text-white py-3 rounded-xl font-bold shadow-lg shadow-[#10B981]/20 hover:bg-[#059669] transition-all pt-4"
                 >
-                  {editingClientId ? (language === 'ru' ? "Обновить клиента" : "Update Client") : t.add_lead}
+                  {editingClientId ? t.update_client : t.add_lead}
                 </button>
               </form>
             </motion.div>
@@ -361,7 +361,7 @@ export default function ClientsBoard() {
                         openEditModal(c);
                       }}
                       className="p-3 bg-[#F3F4F6] text-[#6B7280] hover:text-[#10B981] rounded-xl transition-all hover:scale-110"
-                      title="Edit"
+                      title={t.edit}
                     >
                       <Edit2 size={20} />
                     </button>
@@ -376,7 +376,7 @@ export default function ClientsBoard() {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-4 bg-[#F9FAFB] rounded-2xl border border-[#F3F4F6]">
-                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{language === 'ru' ? 'Статус' : 'Status'}</div>
+                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{t.status}</div>
                     <select 
                       value={viewingClient.status}
                       onChange={(e) => {
@@ -387,18 +387,18 @@ export default function ClientsBoard() {
                       className="w-full bg-transparent border-none p-0 text-sm font-bold text-[#374151] focus:ring-0 cursor-pointer"
                     >
                       {STAGES.map(s => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{labelFromKey(t, "status_", s)}</option>
                       ))}
                     </select>
                   </div>
                   <div className="p-4 bg-[#F9FAFB] rounded-2xl border border-[#F3F4F6]">
-                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{language === 'ru' ? 'Комнаты' : 'Rooms'}</div>
+                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{t.rooms}</div>
                     <div className="text-lg font-bold text-[#374151]">
                       {viewingClient.rooms || '—'}
                     </div>
                   </div>
                   <div className="p-4 bg-[#F9FAFB] rounded-2xl border border-[#F3F4F6]">
-                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{language === 'ru' ? 'Бюджет' : 'Budget'}</div>
+                    <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">{t.budget}</div>
                     <div className="text-lg font-bold text-[#10B981]">
                       {viewingClient.budget ? `$${Number(viewingClient.budget).toLocaleString()}` : '—'}
                     </div>
@@ -407,7 +407,7 @@ export default function ClientsBoard() {
 
                 <div className="space-y-4">
                   <h3 className="text-sm font-bold text-[#111827] uppercase tracking-wider border-b border-[#F3F4F6] pb-2">
-                    {language === 'ru' ? 'Контактная информация' : 'Contact Information'}
+                    {t.contact_information}
                   </h3>
                   <div className="grid grid-cols-1 gap-3">
                     {viewingClient.phone && (
@@ -416,7 +416,7 @@ export default function ClientsBoard() {
                           <Phone size={18} />
                         </div>
                         <div>
-                          <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{language === 'ru' ? 'Телефон' : 'Phone'}</div>
+                          <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{t.phone}</div>
                           <div className="text-sm font-bold text-[#374151]">{viewingClient.phone}</div>
                         </div>
                       </div>
@@ -427,7 +427,7 @@ export default function ClientsBoard() {
                           <Mail size={18} />
                         </div>
                         <div>
-                          <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{language === 'ru' ? 'Эл. почта' : 'Email'}</div>
+                          <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{t.email}</div>
                           <div className="text-sm font-bold text-[#374151]">{viewingClient.email}</div>
                         </div>
                       </div>
@@ -437,7 +437,7 @@ export default function ClientsBoard() {
                         <MapPin size={18} />
                       </div>
                       <div>
-                        <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{language === 'ru' ? 'Локация' : 'Location'}</div>
+                        <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">{t.location}</div>
                         <div className="text-sm font-bold text-[#374151]">
                           {viewingClient.city}{viewingClient.district ? `, ${viewingClient.district}` : ''}
                         </div>
@@ -518,7 +518,7 @@ export default function ClientsBoard() {
                 {client.rooms && (
                   <div className="flex items-center gap-2 text-xs text-[#6B7280] font-medium">
                     <Home size={14} className="text-[#9CA3AF]" />
-                    {client.rooms} {language === 'ru' ? 'комн.' : 'rooms'}
+                    {client.rooms} {t.rooms_short}
                   </div>
                 )}
                 {client.district && (
@@ -530,7 +530,7 @@ export default function ClientsBoard() {
                 {client.budget && (
                   <div className="flex items-center gap-2 text-xs text-[#10B981] font-bold">
                     <DollarSign size={14} />
-                    ${client.budget.toLocaleString()}
+                    ${Number(client.budget).toLocaleString()}
                   </div>
                 )}
               </div>
@@ -545,7 +545,7 @@ export default function ClientsBoard() {
                   </span>
                 </div>
                 <span className="text-[10px] font-bold text-[#6B7280] bg-[#F3F4F6] px-2 py-1 rounded-lg uppercase tracking-wider">
-                  {client.status}
+                  {labelFromKey(t, "status_", client.status)}
                 </span>
               </div>
             </motion.div>

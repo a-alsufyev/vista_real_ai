@@ -23,7 +23,7 @@ export default function App() {
           });
           const data = await res.json();
           if (res.ok) {
-            setAuth(token, data.user);
+            setAuth(token, data.user, !!data.user?.ephemeral);
           } else {
             logout();
           }
@@ -51,7 +51,7 @@ export default function App() {
   }
 
   if (!token || !user) {
-    return <AuthScreen onSuccess={(token, user) => setAuth(token, user)} />;
+    return <AuthScreen onSuccess={(token, user, ephemeral) => setAuth(token, user, !!ephemeral)} />;
   }
 
   const renderContent = () => {

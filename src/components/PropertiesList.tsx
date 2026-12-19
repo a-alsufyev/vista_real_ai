@@ -1,6 +1,7 @@
 import React from "react";
 import { useStore } from "../store";
-import { translations, countryConfig } from "../translations";
+import { translations, countryConfig, fillTemplate, labelFromKey } from "../translations";
+import { CITY_ALIASES } from "../cities";
 import { 
   Plus, 
   X,
@@ -23,15 +24,6 @@ import { motion, AnimatePresence } from "motion/react";
 import PropertyMap from "./PropertyMap";
 import { Map, Placemark } from "@pbe/react-yandex-maps";
 import ReactMarkdown from "react-markdown";
-
-const CITY_ALIASES: Record<string, string[]> = {
-  "Almaty": ["almaty", "alma-ata", "алматы", "алма-ата"],
-  "Astana": ["astana", "nur-sultan", "астана", "нур-султан", "nur sultan"],
-  "Tbilisi": ["tbilisi", "тбилиси", "თბილისი"],
-  "Batumi": ["batumi", "батуми", "ბათუმის"],
-  "Yerevan": ["yerevan", "ереван", "երևան"],
-  "Gyumri": ["gyumri", "гюмри", "գյումրի"]
-};
 
 export default function PropertiesList() {
   const { language, token, user } = useStore();
@@ -248,7 +240,7 @@ export default function PropertiesList() {
 
   const handleGeocode = async () => {
     if (!newProp.address) {
-      setAddressMessage({ text: "Please enter an address first", type: 'error' });
+      setAddressMessage({ text: t.enter_address_first, type: 'error' });
       return;
     }
     setGeocoding(true);
@@ -307,13 +299,13 @@ export default function PropertiesList() {
           lat: result.lat,
           lng: result.lon
         });
-        setAddressMessage({ text: "Address validated: " + result.display_name, type: 'success' });
+        setAddressMessage({ text: fillTemplate(t.address_validated, { address: result.display_name }), type: 'success' });
       } else {
         setAddressMessage({ text: `Address not found in ${newProp.city}, ${currentCountry}.`, type: 'error' });
       }
     } catch (err) {
       console.error("Geocoding error:", err);
-      setAddressMessage({ text: "Failed to validate address. Please try again later.", type: 'error' });
+      setAddressMessage({ text: t.address_validate_failed, type: 'error' });
     } finally {
       setGeocoding(false);
     }
@@ -422,7 +414,7 @@ export default function PropertiesList() {
 
   const handleGenerateDescription = async (silent = false) => {
     if (!newProp.title) {
-      if (!silent) setError("Please enter a title first to generate a description");
+      if (!silent) setError(t.title_required_for_ai);
       return null;
     }
 
@@ -473,7 +465,7 @@ export default function PropertiesList() {
       if (response.status === 429) {
         const retrySecs = data.retryAfter ? parseInt(data.retryAfter) : 30;
         setDescriptionRetryCountdown(retrySecs);
-        if (!silent) setError(language === 'ru' ? `Лимит ИИ исчерпан. Попробуйте снова через ${retrySecs}с.` : `AI limit exceeded. Please retry in ${retrySecs}s.`);
+        if (!silent) setError(`${t.ai_limit} ${fillTemplate(t.retry_in, { count: String(retrySecs) })}`);
         return null;
       }
       if (!response.ok) throw new Error(data.error || "Failed to generate");
@@ -487,7 +479,7 @@ export default function PropertiesList() {
       return null;
     } catch (err: any) {
       console.error("AI Generation error:", err);
-      if (!silent) setError("Failed to generate description. Please try again.");
+      if (!silent) setError(t.generate_failed);
       return null;
     } finally {
       setGeneratingAI(false);
@@ -499,12 +491,12 @@ export default function PropertiesList() {
     setError(null);
 
     if (!newProp.address) {
-      setAddressMessage({ text: "Address is required.", type: 'error' });
+      setAddressMessage({ text: t.address_required, type: 'error' });
       return;
     }
 
     if (!newProp.lat || !newProp.lng) {
-      setAddressMessage({ text: "Please validate the address first.", type: 'error' });
+      setAddressMessage({ text: t.validate_address_first, type: 'error' });
       return;
     }
 
@@ -573,12 +565,12 @@ export default function PropertiesList() {
         if (res.status === 403 && err.error === "LIMIT_REACHED") {
           setError(t.demo_limit_reached || err.message);
         } else {
-          setError(err.error || "Failed to save property");
+          setError(err.error || t.save_failed);
         }
       }
     } catch (err: any) {
       console.error("Save property error:", err);
-      setError(err.message || "Network error. Please try again.");
+      setError(err.message || t.network_error);
     } finally {
       setSubmitting(false);
     }
@@ -713,7 +705,7 @@ export default function PropertiesList() {
                         openEditModal(prop);
                       }}
                       className="p-3 bg-white/90 backdrop-blur rounded-xl shadow-lg hover:bg-white transition-all text-[#10B981] hover:scale-110"
-                      title="Edit"
+                      title={t.edit}
                     >
                       <Edit2 size={20} />
                     </button>
@@ -724,7 +716,7 @@ export default function PropertiesList() {
                         handleDeleteProperty(id);
                       }}
                       className="p-3 bg-white/90 backdrop-blur rounded-xl shadow-lg hover:bg-white transition-all text-red-500 hover:scale-110"
-                      title="Delete"
+                      title={t.delete}
                     >
                       <Trash2 size={20} />
                     </button>
@@ -736,7 +728,7 @@ export default function PropertiesList() {
                     </button>
                   </div>
                   <div className="absolute bottom-6 left-6 bg-white/90 backdrop-blur px-4 py-2 rounded-xl text-sm font-bold uppercase tracking-wider shadow-lg">
-                    {viewingProperty.property_type} • {viewingProperty.status}
+                    {labelFromKey(t, "type_", viewingProperty.property_type)} • {labelFromKey(t, "status_", viewingProperty.status)}
                   </div>
                 </div>
 
@@ -766,12 +758,12 @@ export default function PropertiesList() {
                     <div className="flex flex-col items-center gap-1">
                       <Maximize2 size={24} className="text-[#9CA3AF]" />
                       <span className="text-xs font-bold text-[#6B7280] uppercase">{t.area}</span>
-                      <span className="text-lg font-bold">{viewingProperty.area} m²</span>
+                      <span className="text-lg font-bold">{viewingProperty.area} {t.area_unit}</span>
                     </div>
                     <div className="flex flex-col items-center gap-1">
                       <Home size={24} className="text-[#9CA3AF]" />
                       <span className="text-xs font-bold text-[#6B7280] uppercase">{(t as any).type}</span>
-                      <span className="text-lg font-bold">{viewingProperty.property_type}</span>
+                      <span className="text-lg font-bold">{labelFromKey(t, "type_", viewingProperty.property_type)}</span>
                     </div>
                     <div className="flex flex-col items-center gap-1">
                       <MapIcon size={24} className="text-[#9CA3AF]" />
@@ -809,15 +801,15 @@ export default function PropertiesList() {
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2 text-amber-800 text-[10px] font-bold">
                               <Sparkles size={14} className="text-amber-500" />
-                              {language === 'ru' ? 'Лимит ИИ исчерпан.' : 'AI limit exceeded.'}
+                              {t.ai_limit}
                               {descriptionRetryCountdown !== null && (
                                 <span className="text-[#6B7280] font-normal lowercase">
-                                  {language === 'ru' ? `попробуйте снова через ${descriptionRetryCountdown}с` : `retry in ${descriptionRetryCountdown}s`}
+                                  {fillTemplate(t.retry_in, { count: String(descriptionRetryCountdown) })}
                                 </span>
                               )}
                             </div>
                             <div className="text-[10px] text-amber-700 font-medium opacity-80">
-                              {language === 'ru' ? 'Показано описание на английском.' : 'Showing description in English.'}
+                              {t.showing_english}
                             </div>
                           </div>
                           <button 
@@ -827,7 +819,7 @@ export default function PropertiesList() {
                             }}
                             className="px-2 py-1 bg-amber-500 text-white rounded-lg text-[10px] font-bold hover:bg-amber-600 transition-colors uppercase tracking-wider shrink-0"
                           >
-                            {language === 'ru' ? 'Улучшить' : 'Upgrade'}
+                            {t.upgrade}
                           </button>
                         </div>
                       )}
@@ -836,12 +828,12 @@ export default function PropertiesList() {
                           <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center z-10 rounded-xl">
                             <div className="flex flex-col items-center gap-2">
                               <Loader2 size={24} className="animate-spin text-[#10B981]" />
-                              <span className="text-[10px] font-bold text-[#10B981] animate-pulse uppercase tracking-widest">Translating...</span>
+                              <span className="text-[10px] font-bold text-[#10B981] animate-pulse uppercase tracking-widest">{t.translating}</span>
                             </div>
                           </div>
                         )}
                         <ReactMarkdown>
-                          {translationsCache[viewingProperty.id]?.[viewingLang] || viewingProperty.description || "No description available."}
+                          {translationsCache[viewingProperty.id]?.[viewingLang] || viewingProperty.description || t.no_description}
                         </ReactMarkdown>
                       </div>
                   </div>
@@ -890,7 +882,7 @@ export default function PropertiesList() {
             >
               <form onSubmit={handleAddProperty} className="flex flex-col overflow-hidden h-full">
                 <div className="p-6 border-b border-[#F3F4F6] flex items-center justify-between shrink-0">
-                  <h2 className="text-xl font-bold text-[#111827]">{editingPropertyId ? "Edit Property" : t.add_property}</h2>
+                  <h2 className="text-xl font-bold text-[#111827]">{editingPropertyId ? t.edit_property : t.add_property}</h2>
                   <button type="button" onClick={() => setShowModal(false)} className="text-[#9CA3AF] hover:text-[#111827]">
                     <Plus size={24} className="rotate-45" />
                   </button>
@@ -903,7 +895,7 @@ export default function PropertiesList() {
                     </div>
                   )}
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Title</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.title}</label>
                     <input 
                       required
                       type="text" 
@@ -914,7 +906,7 @@ export default function PropertiesList() {
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Description</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.description}</label>
                       <button
                         type="button"
                         onClick={() => handleGenerateDescription(false)}
@@ -926,7 +918,7 @@ export default function PropertiesList() {
                         ) : (
                           <Sparkles size={12} />
                         )}
-                        {calculatingDistances ? "Calculating distances..." : "Generate with AI"}
+                        {calculatingDistances ? t.calculating_distances : t.generate_ai}
                       </button>
                     </div>
                     <textarea 
@@ -937,7 +929,7 @@ export default function PropertiesList() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">City</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.city}</label>
                       <select 
                         value={newProp.city}
                         onChange={e => setNewProp({...newProp, city: e.target.value})}
@@ -949,7 +941,7 @@ export default function PropertiesList() {
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">District</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.district}</label>
                       <input 
                         type="text" 
                         value={newProp.district}
@@ -959,11 +951,11 @@ export default function PropertiesList() {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Address</label>
+                    <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.address}</label>
                     <div className="flex gap-2">
                       <input 
                         type="text" 
-                        placeholder="e.g. Rustaveli Ave 1, Tbilisi"
+                        placeholder={t.address_placeholder}
                         value={newProp.address}
                         onChange={e => {
                           setNewProp({...newProp, address: e.target.value});
@@ -977,7 +969,7 @@ export default function PropertiesList() {
                         disabled={geocoding || !newProp.address}
                         className="px-4 py-2 bg-[#10B981] text-white rounded-xl text-xs font-bold hover:bg-[#059669] disabled:opacity-50 transition-all shadow-sm"
                       >
-                        {geocoding ? "..." : "Validate"}
+                        {geocoding ? "..." : t.validate}
                       </button>
                     </div>
                     {addressMessage && (
@@ -992,7 +984,7 @@ export default function PropertiesList() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Price ($)</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.price_usd}</label>
                       <input 
                         required
                         type="number" 
@@ -1002,22 +994,22 @@ export default function PropertiesList() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Type</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.type}</label>
                       <select 
                         value={newProp.property_type}
                         onChange={e => setNewProp({...newProp, property_type: e.target.value})}
                         className="w-full bg-[#F9FAFB] border-[#E5E7EB] rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-[#10B981] focus:border-transparent"
                       >
-                        <option value="Apartment">Apartment</option>
-                        <option value="House">House</option>
-                        <option value="Commercial">Commercial</option>
-                        <option value="Land">Land</option>
+                        <option value="Apartment">{t.type_apartment}</option>
+                        <option value="House">{t.type_house}</option>
+                        <option value="Commercial">{t.type_commercial}</option>
+                        <option value="Land">{t.type_land}</option>
                       </select>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Rooms</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.rooms}</label>
                       <input 
                         type="number" 
                         value={newProp.rooms}
@@ -1026,7 +1018,7 @@ export default function PropertiesList() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">Area (m²)</label>
+                      <label className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">{t.area_m2}</label>
                       <input 
                         type="number" 
                         value={newProp.area}
@@ -1067,7 +1059,7 @@ export default function PropertiesList() {
                     disabled={submitting}
                     className="w-full bg-[#10B981] text-white py-3 rounded-xl font-bold shadow-lg shadow-[#10B981]/20 hover:bg-[#059669] transition-all disabled:opacity-50"
                   >
-                    {submitting ? "Saving..." : (editingPropertyId ? "Update Property" : t.add_property)}
+                    {submitting ? t.saving : (editingPropertyId ? t.update_property : t.add_property)}
                   </button>
                 </div>
               </form>
@@ -1096,20 +1088,20 @@ export default function PropertiesList() {
                   referrerPolicy="no-referrer"
                 />
                 <div className="absolute top-4 left-4 bg-white/90 backdrop-blur px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm">
-                  {prop.status}
+                  {labelFromKey(t, "status_", prop.status)}
                 </div>
                 <div className="absolute top-4 right-4 flex gap-2">
                   <button 
                     onClick={() => openEditModal(prop)}
                     className="p-2 bg-white/90 backdrop-blur rounded-lg shadow-sm hover:bg-white transition-colors text-[#6B7280] hover:text-[#10B981]"
-                    title="Edit"
+                    title={t.edit}
                   >
                     <Edit2 size={18} />
                   </button>
                   <button 
                     onClick={() => handleDeleteProperty(prop.id)}
                     className="p-2 bg-white/90 backdrop-blur rounded-lg shadow-sm hover:bg-white transition-colors text-[#6B7280] hover:text-red-500"
-                    title="Delete"
+                    title={t.delete}
                   >
                     <Trash2 size={18} />
                   </button>
@@ -1143,12 +1135,12 @@ export default function PropertiesList() {
                     </div>
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-[#374151]">
                       <Maximize2 size={18} className="text-[#9CA3AF]" />
-                      {prop.area} m²
+                      {prop.area} {t.area_unit}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#9CA3AF] uppercase tracking-wider">
                     <Tag size={14} />
-                    {prop.property_type}
+                    {labelFromKey(t, "type_", prop.property_type)}
                   </div>
                 </div>
               </div>

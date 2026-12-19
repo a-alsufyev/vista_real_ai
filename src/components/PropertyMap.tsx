@@ -1,6 +1,7 @@
 import React from "react";
 import { Map, Placemark } from "@pbe/react-yandex-maps";
 import { useStore } from "../store";
+import { translations, fillTemplate } from "../translations";
 
 interface Property {
   id: number;
@@ -18,7 +19,8 @@ interface PropertyMapProps {
 }
 
 export default function PropertyMap({ properties }: PropertyMapProps) {
-  const { user } = useStore();
+  const { user, language } = useStore();
+  const t = translations[language as keyof typeof translations] || translations.en;
   
   // Default centers for countries
   const countryCenters: Record<string, number[]> = {
@@ -67,7 +69,7 @@ export default function PropertyMap({ properties }: PropertyMapProps) {
             ? `
               <div style="font-family: sans-serif; padding: 5px; max-height: 200px; overflow-y: auto;">
                 <p style="font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #E5E7EB; padding-bottom: 4px;">
-                  ${props.length} objects at this address
+                  ${fillTemplate(t.map_objects_count, { count: String(props.length) })}
                 </p>
                 ${props.map(p => `
                   <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #F3F4F6;">
@@ -91,9 +93,9 @@ export default function PropertyMap({ properties }: PropertyMapProps) {
               key={coords}
               geometry={[lat, lng]}
               properties={{
-                balloonContentHeader: isMultiple ? "Multiple Objects" : mainProp.title,
+                balloonContentHeader: isMultiple ? t.map_multiple : mainProp.title,
                 balloonContentBody: balloonContentBody,
-                hintContent: isMultiple ? `${props.length} objects` : mainProp.title,
+                hintContent: isMultiple ? fillTemplate(t.map_objects_count, { count: String(props.length) }) : mainProp.title,
                 iconContent: isMultiple ? props.length.toString() : undefined,
               }}
               options={{

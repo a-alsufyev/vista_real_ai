@@ -6,9 +6,13 @@ WORKDIR /app
 COPY package*.json ./
 
 # фикс peer dependency конфликтов
-RUN npm install --legacy-peer-deps
+RUN apk add --no-cache python3 make g++ \
+  && npm install --legacy-peer-deps
 
 COPY . .
+
+ARG VITE_YANDEX_MAPS_API_KEY=""
+ENV VITE_YANDEX_MAPS_API_KEY=$VITE_YANDEX_MAPS_API_KEY
 
 RUN npm run build
 
@@ -21,7 +25,8 @@ WORKDIR /app
 COPY package*.json ./
 
 # ВАЖНО: НЕ удаляем devDependencies, потому что vite нужен в runtime
-RUN npm install --legacy-peer-deps
+RUN apk add --no-cache python3 make g++ \
+  && npm install --legacy-peer-deps
 
 COPY --from=builder /app/dist ./dist
 

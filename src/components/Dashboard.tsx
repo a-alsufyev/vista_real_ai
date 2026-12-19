@@ -1,18 +1,47 @@
 import React from "react";
 import { useStore } from "../store";
-import { translations } from "../translations";
+import { translations, labelFromKey } from "../translations";
 import { 
   Users, 
   Home, 
   Handshake, 
-  TrendingUp, 
-  ArrowUpRight, 
-  ArrowDownRight,
-  Clock,
-  CheckCircle2,
   Loader2
 } from "lucide-react";
 import { motion } from "motion/react";
+
+function parseActivityDate(value: unknown): Date | null {
+  if (value == null) return null;
+  const raw = String(value).trim();
+  if (!raw || raw === "null" || raw === "undefined") return null;
+
+  const direct = new Date(raw);
+  if (!Number.isNaN(direct.getTime())) return direct;
+
+  const normalized = new Date(raw.replace(" ", "T"));
+  return Number.isNaN(normalized.getTime()) ? null : normalized;
+}
+
+function fillTemplate(template: string, values: Record<string, string>) {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
+}
+
+function formatActivityTime(
+  date: Date,
+  labels: { minutes: string; hours: string; days: string }
+): string | null {
+  const timestamp = date.getTime();
+  if (Number.isNaN(timestamp)) return null;
+
+  const diffMs = Date.now() - timestamp;
+  const diffMins = Math.round(diffMs / 60000);
+  const diffHours = Math.round(diffMs / 3600000);
+  const diffDays = Math.round(diffMs / 86400000);
+  if ([diffMins, diffHours, diffDays].some((value) => Number.isNaN(value))) return null;
+
+  if (diffMins < 60) return fillTemplate(labels.minutes, { count: String(diffMins) });
+  if (diffHours < 24) return fillTemplate(labels.hours, { count: String(diffHours) });
+  return fillTemplate(labels.days, { count: String(diffDays) });
+}
 
 export default function Dashboard() {
   const { language, token } = useStore();
@@ -52,35 +81,45 @@ export default function Dashboard() {
           deals: safeDeals.length
         });
 
-        // Combine activities
-        const allActivities: any[] = [
-          ...safeLeads.map((l: any) => ({
-            id: `client-${l.id}`,
-            type: "client",
-            message: language === 'ru' ? `Новый клиент ${l.name} добавлен (${l.city || "н/д"})` : `New client ${l.name} added from ${l.city || "Unknown"}`,
-            time: l.created_at,
-            icon: Users,
-            rawDate: new Date(l.created_at)
-          })),
-          ...safeProperties.map((p: any) => ({
-            id: `prop-${p.id}`,
-            type: "property",
-            message: `New property listed: ${p.title} in ${p.city}`,
-            time: p.created_at,
-            icon: Home,
-            rawDate: new Date(p.created_at)
-          })),
-          ...safeDeals.map((d: any) => ({
-            id: `deal-${d.id}`,
-            type: "deal",
-            message: `Deal stage updated: ${d.property_title} (${d.stage})`,
-            time: d.created_at,
-            icon: Handshake,
-            rawDate: new Date(d.created_at)
-          }))
+        const allActivities = [
+          ...safeLeads.flatMap((l: any) => {
+            const rawDate = parseActivityDate(l.createdAt);
+            if (!rawDate) return [];
+            return [{
+              id: `client-${l.id}`,
+              type: "client" as const,
+              name: l.name,
+              city: l.city,
+              rawDate,
+              icon: Users,
+            }];
+          }),
+          ...safeProperties.flatMap((p: any) => {
+            const rawDate = parseActivityDate(p.createdAt);
+            if (!rawDate) return [];
+            return [{
+              id: `prop-${p.id}`,
+              type: "property" as const,
+              title: p.title,
+              city: p.city,
+              rawDate,
+              icon: Home,
+            }];
+          }),
+          ...safeDeals.flatMap((d: any) => {
+            const rawDate = parseActivityDate(d.createdAt);
+            if (!rawDate) return [];
+            return [{
+              id: `deal-${d.id}`,
+              type: "deal" as const,
+              property: d.property_title,
+              stage: d.stage,
+              rawDate,
+              icon: Handshake,
+            }];
+          }),
         ];
 
-        // Sort by date
         allActivities.sort((a, b) => b.rawDate.getTime() - a.rawDate.getTime());
         setActivities(allActivities.slice(0, 5));
       } catch (err) {
@@ -93,45 +132,51 @@ export default function Dashboard() {
     fetchData();
   }, [token]);
 
-  const formatTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.round(diffMs / 60000);
-    const diffHours = Math.round(diffMs / 3600000);
-    const diffDays = Math.round(diffMs / 86400000);
+  const timeLabels = {
+    minutes: t.activity_minutes_ago,
+    hours: t.activity_hours_ago,
+    days: t.activity_days_ago,
+  };
 
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    return `${diffDays}d ago`;
+  const activityMessage = (activity: any) => {
+    const unknown = t.activity_unknown;
+    if (activity.type === "client") {
+      return fillTemplate(t.activity_new_client, {
+        name: activity.name || unknown,
+        city: activity.city || unknown,
+      });
+    }
+    if (activity.type === "property") {
+      return fillTemplate(t.activity_new_property, {
+        title: activity.title || unknown,
+        city: activity.city || unknown,
+      });
+    }
+    return fillTemplate(t.activity_deal_stage, {
+      property: activity.property || unknown,
+      stage: labelFromKey(t as Record<string, string>, "stage_", activity.stage) || unknown,
+    });
   };
 
   const stats = [
-    { label: t.new_leads, value: (counts.clients ?? 0).toString(), change: "+12%", positive: true, icon: Users, color: "bg-blue-50 text-blue-600" },
-    { label: t.active_deals, value: (counts.deals ?? 0).toString(), change: "+5%", positive: true, icon: Handshake, color: "bg-emerald-50 text-emerald-600" },
-    { label: t.total_properties, value: (counts.properties ?? 0).toString(), change: "-2%", positive: false, icon: Home, color: "bg-violet-50 text-violet-600" },
-    { label: t.agent_performance, value: "92%", change: "+8%", positive: true, icon: TrendingUp, color: "bg-amber-50 text-amber-600" },
+    { label: t.new_leads, value: (counts.clients ?? 0).toString(), icon: Users, color: "bg-blue-50 text-blue-600" },
+    { label: t.total_properties, value: (counts.properties ?? 0).toString(), icon: Home, color: "bg-violet-50 text-violet-600" },
+    { label: t.active_deals, value: (counts.deals ?? 0).toString(), icon: Handshake, color: "bg-emerald-50 text-emerald-600" },
   ];
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {stats.map((stat, i) => (
           <motion.div
-            key={i}
+            key={stat.label}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.1 }}
             className="bg-white p-6 rounded-2xl border border-[#E5E7EB] hover:shadow-lg transition-shadow"
           >
-            <div className="flex items-center justify-between mb-4">
-              <div className={`p-3 rounded-xl ${stat.color}`}>
-                <stat.icon size={24} />
-              </div>
-              <div className={`flex items-center gap-1 text-sm font-bold ${stat.positive ? "text-emerald-600" : "text-rose-600"}`}>
-                {stat.change}
-                {stat.positive ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-              </div>
+            <div className={`p-3 rounded-xl inline-flex mb-4 ${stat.color}`}>
+              <stat.icon size={24} />
             </div>
             <div className="text-3xl font-bold mb-1">{stat.value}</div>
             <div className="text-sm text-[#6B7280] font-medium">{stat.label}</div>
@@ -139,55 +184,32 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5E7EB] p-8">
-          <div className="flex items-center justify-between mb-8">
-            <h2 className="text-xl font-bold">Revenue Overview</h2>
-            <select className="bg-[#F3F4F6] border-none rounded-lg px-3 py-1.5 text-sm font-medium">
-              <option>Last 7 Days</option>
-              <option>Last 30 Days</option>
-            </select>
-          </div>
-          <div className="h-64 flex items-end justify-between gap-2">
-            {[40, 60, 45, 90, 65, 80, 55].map((h, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
-                <motion.div 
-                  initial={{ height: 0 }}
-                  animate={{ height: `${h}%` }}
-                  className="w-full bg-[#10B981] rounded-t-lg opacity-80 group-hover:opacity-100 transition-opacity"
-                />
-                <span className="text-xs text-[#9CA3AF] font-medium">Day {i+1}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8">
-          <h2 className="text-xl font-bold mb-8">Recent Activity</h2>
-          <div className="space-y-6">
-            {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="animate-spin text-[#10B981]" size={24} />
-              </div>
-            ) : activities.length === 0 ? (
-              <div className="text-center py-8 text-[#9CA3AF] text-sm">No recent activity</div>
-            ) : (
-              activities.map((activity) => (
+      <div className="bg-white rounded-2xl border border-[#E5E7EB] p-8">
+        <h2 className="text-xl font-bold mb-8">{t.recent_activity}</h2>
+        <div className="space-y-6">
+          {loading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="animate-spin text-[#10B981]" size={24} />
+            </div>
+          ) : activities.length === 0 ? (
+            <div className="text-center py-8 text-[#9CA3AF] text-sm">{t.no_recent_activity}</div>
+          ) : (
+            activities.map((activity) => {
+              const timeLabel = formatActivityTime(activity.rawDate, timeLabels);
+              if (!timeLabel) return null;
+              return (
                 <div key={activity.id} className="flex gap-4">
                   <div className="w-10 h-10 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#6B7280] shrink-0">
                     <activity.icon size={18} />
                   </div>
                   <div>
-                    <div className="text-sm font-medium leading-snug">{activity.message}</div>
-                    <div className="text-xs text-[#9CA3AF] mt-1">{formatTime(activity.time)}</div>
+                    <div className="text-sm font-medium leading-snug">{activityMessage(activity)}</div>
+                    <div className="text-xs text-[#9CA3AF] mt-1">{timeLabel}</div>
                   </div>
                 </div>
-              ))
-            )}
-          </div>
-          <button className="w-full mt-8 py-3 text-sm font-bold text-[#10B981] hover:bg-[#F0FDF4] rounded-xl transition-colors">
-            View All Activity
-          </button>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

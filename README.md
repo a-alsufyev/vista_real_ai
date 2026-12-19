@@ -1,20 +1,33 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# VistaRealAI
 
-# Run and deploy your AI Studio app
+Публичное демо CRM для агентств недвижимости. Сервер на Express, клиент на Vite, данные в SQLite.
 
-This contains everything you need to run your app locally.
+## Локальный запуск
 
-View your app in AI Studio: https://ai.studio/apps/b98100b1-9cfd-4f96-b9aa-498276fd1fd9
+Нужен Node.js.
 
-## Run Locally
+1. Установите зависимости:
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+
+2. Скопируйте `.env.example` в `.env` и заполните переменные:
+
+   - `JWT_SECRET` — ключ подписи сессий. В разработке можно оставить пустым, в production без него сервер не стартует.
+   - `OPENAI_API_KEY` и `GEMINI_API_KEY` — ключи для чата и генерации описаний. Без них сервер отвечает локальным офлайн-текстом.
+   - `VITE_YANDEX_MAPS_API_KEY` — ключ Яндекс.Карт для карты объектов.
+   - `APP_URL` — адрес приложения, если он нужен окружению.
+
+3. Запустите приложение:
+
    `npm run dev`
+
+Откройте http://localhost:3000. Можно войти в демо-песочницу или зарегистрировать агентство.
+
+## Сборка
+
+```
+npm run build
+npm start
+```
+
+База по умолчанию лежит в `database.sqlite`. Путь можно задать через `DATABASE_PATH`.

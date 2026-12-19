@@ -138,7 +138,13 @@ export default function Layout({ children, activeTab, setActiveTab }: {
           <div className="flex items-center gap-2 text-sm text-[#6B7280]">
             <span>{t.dashboard}</span>
             <ChevronRight size={14} />
-            <span className="text-[#111827] font-medium capitalize">{activeTab}</span>
+            <span className="text-[#111827] font-medium capitalize">{
+              activeTab === "leads" ? t.leads
+                : activeTab === "properties" ? t.properties
+                : activeTab === "deals" ? t.deals
+                : activeTab === "ai" ? t.ai_assistant
+                : t.dashboard
+            }</span>
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right">
