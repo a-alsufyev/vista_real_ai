@@ -751,7 +751,10 @@ export default function DealsPipeline() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteConfirm(false)}
+              onClick={() => {
+                setShowDeleteConfirm(false);
+                setDealToDelete(null);
+              }}
               className="absolute inset-0 bg-[#111827]/40 backdrop-blur-sm"
             />
             <motion.div 
@@ -770,7 +773,10 @@ export default function DealsPipeline() {
               
               <div className="flex gap-3">
                 <button 
-                  onClick={() => setShowDeleteConfirm(false)}
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    setDealToDelete(null);
+                  }}
                   className="flex-1 px-6 py-3 border border-[#E5E7EB] text-[#374151] rounded-xl font-bold hover:bg-[#F9FAFB] transition-all"
                 >
                   {t.cancel}

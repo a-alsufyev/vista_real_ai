@@ -46,6 +46,8 @@ export default function PropertiesList() {
   const [aiError, setAiError] = React.useState<{ code: string, retryAfter?: number } | null>(null);
   const [descriptionRetryCountdown, setDescriptionRetryCountdown] = React.useState<number | null>(null);
   const [editingPropertyId, setEditingPropertyId] = React.useState<number | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
+  const [propertyToDelete, setPropertyToDelete] = React.useState<number | null>(null);
   const [geocoding, setGeocoding] = React.useState(false);
   const [generatingAI, setGeneratingAI] = React.useState(false);
   const [calculatingDistances, setCalculatingDistances] = React.useState(false);
@@ -576,13 +578,27 @@ export default function PropertiesList() {
     }
   };
 
-  const handleDeleteProperty = async (id: number) => {
+  const handleDeleteProperty = (id: number) => {
+    setPropertyToDelete(id);
+    setShowDeleteConfirm(true);
+  };
+
+  const cancelDeleteProperty = () => {
+    setShowDeleteConfirm(false);
+    setPropertyToDelete(null);
+  };
+
+  const confirmDeleteProperty = async () => {
+    if (propertyToDelete == null) return;
     try {
-      const res = await fetch(`/api/properties/${id}`, {
+      const res = await fetch(`/api/properties/${propertyToDelete}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
+        setShowDeleteConfirm(false);
+        setPropertyToDelete(null);
+        setViewingProperty(null);
         fetchProperties();
       } else {
         const err = await res.json();
@@ -710,11 +726,7 @@ export default function PropertiesList() {
                       <Edit2 size={20} />
                     </button>
                     <button 
-                      onClick={() => {
-                        const id = viewingProperty.id;
-                        setViewingProperty(null);
-                        handleDeleteProperty(id);
-                      }}
+                      onClick={() => handleDeleteProperty(viewingProperty.id)}
                       className="p-3 bg-white/90 backdrop-blur rounded-xl shadow-lg hover:bg-white transition-all text-red-500 hover:scale-110"
                       title={t.delete}
                     >
@@ -1099,7 +1111,10 @@ export default function PropertiesList() {
                     <Edit2 size={18} />
                   </button>
                   <button 
-                    onClick={() => handleDeleteProperty(prop.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteProperty(prop.id);
+                    }}
                     className="p-2 bg-white/90 backdrop-blur rounded-lg shadow-sm hover:bg-white transition-colors text-[#6B7280] hover:text-red-500"
                     title={t.delete}
                   >
@@ -1155,6 +1170,49 @@ export default function PropertiesList() {
           )}
         </div>
       )}
+
+      <AnimatePresence>
+        {showDeleteConfirm && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={cancelDeleteProperty}
+              className="absolute inset-0 bg-[#111827]/40 backdrop-blur-sm"
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 text-center"
+            >
+              <div className="w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <Trash2 size={32} />
+              </div>
+              <h3 className="text-xl font-bold text-[#111827] mb-2">{t.delete_property_title}</h3>
+              <p className="text-[#6B7280] mb-8 font-medium">
+                {t.delete_property_text}
+              </p>
+              
+              <div className="flex gap-3">
+                <button 
+                  onClick={cancelDeleteProperty}
+                  className="flex-1 px-6 py-3 border border-[#E5E7EB] text-[#374151] rounded-xl font-bold hover:bg-[#F9FAFB] transition-all"
+                >
+                  {t.cancel}
+                </button>
+                <button 
+                  onClick={confirmDeleteProperty}
+                  className="flex-1 px-6 py-3 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition-all shadow-lg shadow-red-100"
+                >
+                  {t.delete}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -33,6 +33,8 @@ export default function ClientsBoard() {
   const [showModal, setShowModal] = React.useState(false);
   const [viewingClient, setViewingClient] = React.useState<any | null>(null);
   const [editingClientId, setEditingClientId] = React.useState<number | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
+  const [clientToDelete, setClientToDelete] = React.useState<number | null>(null);
   const [newClient, setNewClient] = React.useState({
     name: "",
     phone: "",
@@ -135,13 +137,27 @@ export default function ClientsBoard() {
     }
   };
 
-  const handleDeleteClient = async (id: number) => {
-    const res = await fetch(`/api/leads/${id}`, {
+  const handleDeleteClient = (id: number) => {
+    setClientToDelete(id);
+    setShowDeleteConfirm(true);
+  };
+
+  const cancelDeleteClient = () => {
+    setShowDeleteConfirm(false);
+    setClientToDelete(null);
+  };
+
+  const confirmDeleteClient = async () => {
+    if (clientToDelete == null) return;
+    const res = await fetch(`/api/leads/${clientToDelete}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
     
     if (res.ok) {
+      setShowDeleteConfirm(false);
+      setClientToDelete(null);
+      setViewingClient(null);
       fetchClients();
     }
   };
@@ -448,11 +464,7 @@ export default function ClientsBoard() {
 
                 <div className="flex gap-3 pt-2">
                   <button 
-                    onClick={() => {
-                      const id = viewingClient.id;
-                      setViewingClient(null);
-                      handleDeleteClient(id);
-                    }}
+                    onClick={() => handleDeleteClient(viewingClient.id)}
                     className="flex-1 flex items-center justify-center gap-2 px-6 py-3 border border-red-100 text-red-500 rounded-xl font-bold hover:bg-red-50 transition-all"
                   >
                     <Trash2 size={18} />
@@ -552,6 +564,49 @@ export default function ClientsBoard() {
           ))}
         </AnimatePresence>
       </div>
+
+      <AnimatePresence>
+        {showDeleteConfirm && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={cancelDeleteClient}
+              className="absolute inset-0 bg-[#111827]/40 backdrop-blur-sm"
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 text-center"
+            >
+              <div className="w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <Trash2 size={32} />
+              </div>
+              <h3 className="text-xl font-bold text-[#111827] mb-2">{t.delete_client_title}</h3>
+              <p className="text-[#6B7280] mb-8 font-medium">
+                {t.delete_client_text}
+              </p>
+              
+              <div className="flex gap-3">
+                <button 
+                  onClick={cancelDeleteClient}
+                  className="flex-1 px-6 py-3 border border-[#E5E7EB] text-[#374151] rounded-xl font-bold hover:bg-[#F9FAFB] transition-all"
+                >
+                  {t.cancel}
+                </button>
+                <button 
+                  onClick={confirmDeleteClient}
+                  className="flex-1 px-6 py-3 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition-all shadow-lg shadow-red-100"
+                >
+                  {t.delete}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
