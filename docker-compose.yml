@@ -6,7 +6,7 @@ services:
         VITE_YANDEX_MAPS_API_KEY: ${VITE_YANDEX_MAPS_API_KEY}
     container_name: vista-app
     ports:
-      - "3031:3000"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-3031}:3000"
     environment:
       - NODE_ENV=production
       - DATABASE_PATH=/data/database.sqlite
